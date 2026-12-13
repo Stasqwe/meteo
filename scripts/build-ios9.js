@@ -117,8 +117,9 @@ const ios9Layout = [
   H + " .weather-sun-panel>*{margin:3px 0!important}",
   H + " .rates-grid{display:-webkit-flex!important;display:flex!important}",
   H + " .rates-grid>*{-webkit-flex:1 1 0!important;flex:1 1 0!important;min-width:0!important;margin-right:12px!important}",
-  H + " .week-grid{display:-webkit-flex!important;display:flex!important}",
-  H + " .week-grid>*{-webkit-flex:1 1 0!important;flex:1 1 0!important;min-width:0!important;margin:0 3px!important}",
+  // The month calendar: 7 weekday labels, then the days, wrapped 7 to a row.
+  H + " .week-grid{display:-webkit-flex!important;display:flex!important;-webkit-flex-wrap:wrap!important;flex-wrap:wrap!important;-webkit-align-content:stretch!important;align-content:stretch!important}",
+  H + " .week-grid>*{-webkit-box-sizing:border-box!important;box-sizing:border-box!important;width:14.2857%!important;-webkit-flex:0 0 14.2857%!important;flex:0 0 14.2857%!important;min-width:0!important;margin:0!important;padding:2px 0!important;text-align:center!important}",
   H + " .daily-forecast{display:-webkit-flex!important;display:flex!important;-webkit-flex-wrap:wrap!important;flex-wrap:wrap!important}",
   H + " .daily-item{-webkit-flex:1 1 0!important;flex:1 1 0!important;min-width:0!important;margin:0 4px!important}",
   H + " .time-block>*{margin-right:6px}"
