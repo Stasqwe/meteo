@@ -6256,7 +6256,7 @@ body.dashboard-night #nightDimOverlay{opacity:1;background:rgba(0,0,0,.72)}
       <div class="clock-bar-ticks" aria-hidden="true"><span class="tick"></span><span class="tick"></span><span class="tick is-mid"></span><span class="tick"></span><span class="tick"></span></div>
     </div>
     <div id="dateText" class="date-line">Завантаження дати...</div>
-    <div class="clock-extras" id="clockExtras"><div class="clock-extra" id="newYearLine"></div><div class="clock-extra" id="kpLine"></div></div>
+    <div class="clock-extras" id="clockExtras"><div class="clock-extra" id="newYearLine"></div><div class="clock-extra" id="rainLine"></div></div>
   </section>
 
   <section class="card card-weather" id="weatherCard" tabindex="0" role="button" aria-label="Открыть подробный прогноз">
@@ -12106,63 +12106,53 @@ html.tv-mode button,html.tv-mode [role="button"],html.tv-mode [onclick]{
   updateNewYear();
   setInterval(updateNewYear, 60000);
 
-  /* Magnetic storms: NOAA SWPC planetary Kp forecast (free, open) */
-  var kpEl = document.getElementById("kpLine");
-  function kpLevel(k){
-    if (k >= 8) return "дуже сильна буря";
-    if (k >= 7) return "сильна буря";
-    if (k >= 6) return "помірна буря";
-    if (k >= 5) return "слабка буря";
-    if (k >= 4) return "збурене";
-    return "спокійне";
+  /* Rain by hour: Open-Meteo (the same free source as the weather card), Odesa */
+  var rainEl = document.getElementById("rainLine");
+  var SNOW = { 71: 1, 73: 1, 75: 1, 77: 1, 85: 1, 86: 1 };
+  function hh(t){ return t.substr(11, 5); }
+  function isWet(h, i){
+    var p = h.precipitation ? h.precipitation[i] : 0, pr = h.precipitation_probability ? h.precipitation_probability[i] : 0;
+    return (p !== null && p >= 0.1) || (pr !== null && pr >= 60);
   }
-  function parseKp(data){
-    var out = [], i, r, t, k, m;
-    if (!data || !data.length) return out;
-    for (i = 0; i < data.length; i++) {
-      r = data[i];
-      if (Object.prototype.toString.call(r) === "[object Array]") { t = r[0]; k = r[1]; }
-      else if (r && typeof r === "object") { t = r.time_tag; k = r.kp !== undefined ? r.kp : r.Kp; }
-      else continue;
-      m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(t));
-      k = parseFloat(k);
-      if (!m || !isFinite(k)) continue;
-      out.push({ t: Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]), kp: k });
+  function renderRain(data){
+    var h = data && data.hourly;
+    if (!h || !h.time || !h.time.length) return;
+    var now = new Date();
+    var key = now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate()) + "T" + pad2(now.getHours()) + ":00";
+    var start = -1, i;
+    for (i = 0; i < h.time.length; i++) if (h.time[i] === key) { start = i; break; }
+    if (start < 0) return;
+    var end = Math.min(h.time.length, start + 24), first = -1;
+    for (i = start; i < end; i++) if (isWet(h, i)) { first = i; break; }
+    var today = key.substr(0, 10);
+    if (first < 0) { rainEl.textContent = "🌂 Найближчу добу без опадів"; rainEl.className = "clock-extra"; return; }
+    var snow = h.weather_code && SNOW[h.weather_code[first]];
+    var what = snow ? "сніг" : "дощ", icon = snow ? "🌨" : "🌧";
+    if (first === start) {
+      var stop = -1;
+      for (i = start + 1; i < end; i++) if (!isWet(h, i)) { stop = i; break; }
+      rainEl.textContent = icon + " Зараз " + what + (stop > 0 ? ", до ~" + hh(h.time[stop]) + (h.time[stop].substr(0, 10) !== today ? " завтра" : "") : ", надовго");
+    } else {
+      rainEl.textContent = icon + " " + (snow ? "Сніг почнеться" : "Дощ почнеться") + " близько " + hh(h.time[first]) + (h.time[first].substr(0, 10) !== today ? " завтра" : "");
     }
-    return out;
+    rainEl.className = "clock-extra warn";
   }
-  function dayMax(rows, offset){
-    var now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset).getTime(), end = start + 86400000, max = -1;
-    for (var i = 0; i < rows.length; i++) if (rows[i].t >= start && rows[i].t < end && rows[i].kp > max) max = rows[i].kp;
-    return max;
-  }
-  function renderKp(rows){
-    var a = dayMax(rows, 0), b = dayMax(rows, 1);
-    if (a >= 0) a = Math.round(a);
-    if (b >= 0) b = Math.round(b);
-    if (a < 0 && b < 0) return;
-    var parts = [], worst = Math.max(a, b);
-    if (a >= 0) parts.push("сьогодні " + kpLevel(a) + " (Kp " + Math.round(a) + ")");
-    if (b >= 0) parts.push("завтра " + kpLevel(b) + " (Kp " + Math.round(b) + ")");
-    kpEl.textContent = "🧲 Магнітне поле: " + parts.join(", ");
-    kpEl.className = "clock-extra" + (worst >= 6 ? " alert" : worst >= 5 ? " warn" : "");
-  }
-  function loadKp(){
-    if (!kpEl) return;
+  function pad2(n){ return (n < 10 ? "0" : "") + n; }
+  function loadRain(){
+    if (!rainEl) return;
     var xhr = new XMLHttpRequest();
-    xhr.open("GET", "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json", true);
+    xhr.open("GET", "https://api.open-meteo.com/v1/forecast?latitude=46.4825&longitude=30.7233&hourly=precipitation,precipitation_probability,weather_code&timezone=Europe%2FKyiv&forecast_days=2", true);
     xhr.timeout = 20000;
     xhr.onreadystatechange = function(){
       if (xhr.readyState !== 4) return;
       if (xhr.status >= 200 && xhr.status < 300) {
-        try { renderKp(parseKp(JSON.parse(xhr.responseText))); return; } catch (e) {}
+        try { renderRain(JSON.parse(xhr.responseText)); return; } catch (e) {}
       }
-      if (!kpEl.textContent) kpEl.textContent = "🧲 Магнітне поле: немає даних";
     };
     xhr.send();
   }
-  loadKp();
-  setInterval(loadKp, 60 * 60 * 1000);
+  loadRain();
+  setInterval(loadRain, 30 * 60 * 1000);
 
   /* Night mode */
   var lastTouch = 0;
