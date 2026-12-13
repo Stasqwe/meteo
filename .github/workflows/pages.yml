@@ -35,10 +35,10 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: ~/.npm
-          key: ${{ runner.os }}-meteo-legacy-babel-7.29.17-helper-7.29.17-preset-7.29.17-postcss-8.5.34
+          key: ${{ runner.os }}-meteo-legacy-babel-7.29.17-helper-7.29.17-preset-7.29.17-postcss-8.5.34-ios9-polyfills-1
 
       - name: Install legacy build dependencies
-        run: npm install --no-save --package-lock=false @babel/core@7.29.17 @babel/helper-create-class-features-plugin@7.29.17 @babel/preset-env@7.29.17 postcss@8.5.34 playwright@1.56.1
+        run: npm install --no-save --package-lock=false @babel/core@7.29.17 @babel/helper-create-class-features-plugin@7.29.17 @babel/preset-env@7.29.17 postcss@8.5.34 playwright@1.56.1 core-js-bundle@3.51.0 regenerator-runtime@0.14.1 whatwg-fetch@3.6.20 abortcontroller-polyfill@1.7.8
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6.0.0
@@ -285,6 +285,9 @@ jobs:
       - name: Run application regression checks
         run: npm test
 
+      - name: Build iOS 9 page for old iPads (ipad.html)
+        run: npm run build:ios9
+
       - name: Build Safari 12 compatible application
         run: npm run build:legacy
 
@@ -314,7 +317,7 @@ jobs:
       - name: Prepare clean Pages artifact
         run: |
           mkdir -p _site
-          cp index.html service-worker.js fuel-prices.json kyiv-news.json share-card.svg favicon.svg favicon-32.png apple-touch-icon.png manifest.webmanifest _site/
+          cp index.html ipad.html service-worker.js fuel-prices.json kyiv-news.json share-card.svg favicon.svg favicon-32.png apple-touch-icon.png manifest.webmanifest _site/
           touch _site/.nojekyll
 
       - name: Upload site artifact

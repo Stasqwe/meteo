@@ -2,6 +2,7 @@
   "private": true,
   "scripts": {
     "build:legacy": "node scripts/build-legacy.js",
+    "build:ios9": "node scripts/build-ios9.js index.html ipad.html",
     "test": "node scripts/check-app.js",
     "test:layout": "node scripts/browser-layout-check.js",
     "test:engines": "node scripts/browser-engine-check.js",

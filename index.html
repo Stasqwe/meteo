@@ -6222,7 +6222,7 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
     <div class="weather-layout">
       <div class="weather-primary">
         <div>
-          <div class="weather-city" id="weatherCity">Київ, Україна</div>
+          <div class="weather-city" id="weatherCity">Одеса, Україна</div>
           <div class="weather-main">
             <span id="weatherTempMain" class="weather-temp-main">--°</span>
             <span id="weatherEmoji" class="weather-icon" aria-hidden="true">❄️</span>
@@ -6232,7 +6232,7 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
           <span class="weather-condition" id="weatherCondition">Завантаження погоди...</span>
           <span class="weather-updated" id="weatherUpdated">Оновлено: --:--</span>
         </div>
-        <span id="weatherText" class="visually-hidden">Київ • завантаження погоди...</span>
+        <span id="weatherText" class="visually-hidden">Одеса • завантаження погоди...</span>
       </div>
       <div class="weather-sun-panel">
         <div class="weather-sun-item"><span class="weather-sun-label"><i class="weather-dot sunrise-dot"></i><span id="sunriseLabel">Схід</span></span><strong id="sunriseText">--:--</strong></div>
@@ -6373,7 +6373,7 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
   <label class="setting-row"><span>Шрифт</span><select id="gsFont"><option value="system">Системный</option><option value="Arial, sans-serif">Arial</option><option value="Verdana, sans-serif">Verdana</option><option value="Georgia, serif">Georgia</option><option value="monospace">Моноширинный</option></select></label>
   <label class="setting-row"><span>Размер текста</span><input id="gsScale" type="range" min="0.85" max="1.25" step="0.05"></label>
   <h3>Повітряна тривога</h3>
-  <label class="setting-row"><span>Город / область</span><select id="gsAlertRegion"><option value="kyiv">Київ • завантаження регіонів…</option></select></label>
+  <label class="setting-row"><span>Город / область</span><select id="gsAlertRegion"><option value="odesa">Одеса • завантаження регіонів…</option></select></label>
   <p class="settings-note" id="alertRegionNote">Вибір зберігається лише на цьому пристрої. Дані: Tryvoha.online.</p>
   <h3>Календарь</h3>
   <label class="setting-row"><span>Показывать церковные праздники</span><input id="gsChurchOn" type="checkbox" checked></label>
@@ -6413,7 +6413,7 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
 
   <script>
     (function () {
-      const DEFAULT_WEATHER_LOCATION = {name:"Київ",latitude:50.4501,longitude:30.5234,timezone:"Europe/Kyiv"};
+      const DEFAULT_WEATHER_LOCATION = {name:"Одеса",latitude:46.4825,longitude:30.7233,timezone:"Europe/Kyiv"};
       const WEATHER_LOCATION_KEY="meteoWeatherLocation",WEATHER_LOCATION_BACKUP_KEY="meteoWeatherLocationBackup";
       function loadWeatherLocation(){
         const valid=saved=>saved&&typeof saved.name==="string"&&saved.name.trim()&&Number.isFinite(saved.latitude)&&saved.latitude>=-90&&saved.latitude<=90&&Number.isFinite(saved.longitude)&&saved.longitude>=-180&&saved.longitude<=180;
@@ -6919,10 +6919,18 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
       let alertController = null;
       let alertRegionsLoadId=0,alertRegionsController=null;
       const alertRegionStorageKey = "meteoAlertRegion";
+      const DEFAULT_ALERT_REGION = "odesa";
+      function findOdesaAlertRegion(list) {
+        if(!Array.isArray(list))return null;
+        const isOdesa=r=>r&&r.slug&&/одес|odes/i.test(String(r.name_uk||"")+" "+String(r.name_en||"")+" "+String(r.name||"")+" "+String(r.slug));
+        const matches=list.filter(isOdesa);
+        const byType=t=>matches.find(r=>String(r.type||"").toLowerCase()===t);
+        return byType("city")||byType("state")||matches[0]||null;
+      }
       let alertRegionSelection=null;
       function selectedAlertRegion() {
         if(alertRegionSelection!==null)return alertRegionSelection;
-        try { return localStorage.getItem(alertRegionStorageKey) || "kyiv"; } catch(e) { return "kyiv"; }
+        try { return localStorage.getItem(alertRegionStorageKey) || DEFAULT_ALERT_REGION; } catch(e) { return DEFAULT_ALERT_REGION; }
       }
       async function loadAlertRegions() {
         const select=document.getElementById("gsAlertRegion");
@@ -6963,9 +6971,11 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
             select.appendChild(optgroup);
           });
           if(!alertRegions.some(x=>x&&x.slug===current)){
-            alertRegionSelection="kyiv";
-            select.value="kyiv";
-            try{localStorage.setItem(alertRegionStorageKey,"kyiv")}catch(e){}
+            const odesaRegion=findOdesaAlertRegion(alertRegions);
+            const fallbackSlug=odesaRegion?odesaRegion.slug:"kyiv";
+            alertRegionSelection=fallbackSlug;
+            select.value=fallbackSlug;
+            try{localStorage.setItem(alertRegionStorageKey,fallbackSlug)}catch(e){}
           }else select.value=current;
           select.disabled=false;
           document.getElementById("alertRegionNote").textContent=en?"This region is saved on this device. Source: Tryvoha.online.":ru?"Регион выбирается отдельно на каждом устройстве. Источник: Tryvoha.online.":"Регіон обирається окремо на кожному пристрої. Джерело: Tryvoha.online.";
@@ -6976,7 +6986,7 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
           const knownRegion=Array.isArray(alertRegions)?alertRegions.find(region=>region&&region.slug===savedRegion):null;
           const fallbackOption=document.createElement("option");
           fallbackOption.value=savedRegion;
-          fallbackOption.textContent=knownRegion?(getLang()==="en"?(knownRegion.name_en||knownRegion.name_uk||knownRegion.name):getLang()==="ru"?(knownRegion.name_ru||knownRegion.name_uk||knownRegion.name):(knownRegion.name_uk||knownRegion.name)):(savedRegion==="kyiv"?(getLang()==="en"?"Kyiv":getLang()==="ru"?"Киев":"Київ"):savedRegion);
+          fallbackOption.textContent=knownRegion?(getLang()==="en"?(knownRegion.name_en||knownRegion.name_uk||knownRegion.name):getLang()==="ru"?(knownRegion.name_ru||knownRegion.name_uk||knownRegion.name):(knownRegion.name_uk||knownRegion.name)):(savedRegion==="kyiv"?(getLang()==="en"?"Kyiv":getLang()==="ru"?"Киев":"Київ"):savedRegion==="odesa"?(getLang()==="en"?"Odesa":getLang()==="ru"?"Одесса":"Одеса"):savedRegion);
           select.innerHTML="";
           select.appendChild(fallbackOption);
           select.value=savedRegion;
@@ -6996,7 +7006,7 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
         const ru=getLang()==="ru", en=getLang()==="en";
         const slug=selectedAlertRegion();
         const region=alertRegions.find(x=>x.slug===slug);
-        const regionName=region?(en?(region.name_en||region.name_uk||region.name):ru?(region.name_ru||region.name_uk||region.name):(region.name_uk||region.name)): (slug==="kyiv"?(en?"Kyiv":ru?"Киев":"Київ"):slug);
+        const regionName=region?(en?(region.name_en||region.name_uk||region.name):ru?(region.name_ru||region.name_uk||region.name):(region.name_uk||region.name)): (slug==="kyiv"?(en?"Kyiv":ru?"Киев":"Київ"):slug==="odesa"?(en?"Odesa":ru?"Одесса":"Одеса"):slug);
         const requestId=++alertRequestId;
         if(alertController)alertController.abort();
         const controller=new AbortController();
@@ -8893,7 +8903,7 @@ const previewDuration=["sunrise","raindrop","cosmos"].includes(alarm?.sound)?620
   }catch(e){fuelStorageStatus("failed");return false}
  };
  const brandCode=name=>String(name||"АЗС").replace(/[^\p{L}\p{N}]+/gu," ").split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join("").toUpperCase().slice(0,3)||"АЗС";
- const weatherLoc=()=>{const valid=x=>x&&typeof x.name==="string"&&Number.isFinite(x.latitude)&&x.latitude>=-90&&x.latitude<=90&&Number.isFinite(x.longitude)&&x.longitude>=-180&&x.longitude<=180;try{const primary=JSON.parse(localStorage.getItem("meteoWeatherLocation")||"null");if(valid(primary))return primary}catch(e){}try{const backup=JSON.parse(localStorage.getItem("meteoWeatherLocationBackup")||"null");if(valid(backup))return backup}catch(e){}return {name:"Київ",latitude:50.4501,longitude:30.5234}};
+ const weatherLoc=()=>{const valid=x=>x&&typeof x.name==="string"&&Number.isFinite(x.latitude)&&x.latitude>=-90&&x.latitude<=90&&Number.isFinite(x.longitude)&&x.longitude>=-180&&x.longitude<=180;try{const primary=JSON.parse(localStorage.getItem("meteoWeatherLocation")||"null");if(valid(primary))return primary}catch(e){}try{const backup=JSON.parse(localStorage.getItem("meteoWeatherLocationBackup")||"null");if(valid(backup))return backup}catch(e){}return {name:"Одеса",latitude:46.4825,longitude:30.7233}};
  const haversine=(a,b)=>{const r=6371,rad=x=>x*Math.PI/180,dLat=rad(b.lat-a.lat),dLon=rad(b.lon-a.lon),v=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;return 2*r*Math.asin(Math.sqrt(v))};
  function availableNetworks(){return [...new Set(priceRows.map(x=>x.network).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"uk"))}
  function setDefaultsIfNeeded(){
