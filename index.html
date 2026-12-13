@@ -6160,7 +6160,9 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
 </style>
 <style id="reminders-card-style">
 /* Reminders from a Google Sheet, shown in place of the exchange-rate card */
-.dashboard>.card.card-reminders{grid-column:2;grid-row:2;justify-content:flex-start!important;overflow:hidden}
+#financeCard.has-reminders{justify-content:flex-start!important;overflow:hidden}
+#financeCard.has-reminders>.section-label,#financeCard.has-reminders>.rates-grid{display:none!important}
+.reminders-box{display:block;min-height:0;overflow:hidden}
 .reminders-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
 .reminders-title{font-size:15px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted)}
 .reminders-updated{font-size:12px;color:var(--text-muted)}
@@ -6280,19 +6282,18 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
     </div>
   </section>
 
-  <section class="card card-finance" id="financeCard" style="display:none!important" aria-hidden="true">
-    <div class="section-label">КУРСИ НБУ</div>
-    <div class="rates-grid">
+  <section class="card card-finance has-reminders" id="financeCard">
+    <div class="section-label" hidden>КУРСИ НБУ</div>
+    <div class="rates-grid" hidden>
        <div><div class="rate-caption"><span class="currency-badge">$</span> USD / UAH</div><div class="rate-value-row"><div class="rate-main" id="usdRate">--.-- грн</div><span class="rate-trend" id="usdTrend" hidden></span></div><div class="sub-line" id="usdNote">Оновлення з НБУ...</div></div>
        <div><div class="rate-caption"><span class="currency-badge">€</span> EUR / UAH</div><div class="rate-value-row"><div class="rate-main" id="eurRate">--.-- грн</div><span class="rate-trend" id="eurTrend" hidden></span></div><div class="sub-line" id="eurNote">Оновлення з НБУ...</div></div>
      </div>
+    <div class="reminders-box" id="remindersCard" aria-label="Нагадування">
+      <div class="reminders-head"><span class="reminders-title">Нагадування</span><span class="reminders-updated" id="remindersUpdated"></span></div>
+      <div class="reminders-list" id="remindersList"></div>
+      <div class="reminders-info" id="remindersInfo">Завантаження нагадувань…</div>
+    </div>
    </section>
-
-  <section class="card card-reminders" id="remindersCard" aria-label="Нагадування">
-    <div class="reminders-head"><span class="reminders-title">Нагадування</span><span class="reminders-updated" id="remindersUpdated"></span></div>
-    <div class="reminders-list" id="remindersList"></div>
-    <div class="reminders-info" id="remindersInfo">Завантаження нагадувань…</div>
-  </section>
 
   <section class="card card-fuel market-hidden" id="fuelCard" aria-label="Цены на топливо">
     <div class="fuel-head">
@@ -11827,7 +11828,7 @@ html.tv-mode button,html.tv-mode [role="button"],html.tv-mode [onclick]{
    The sheet is shared as "Anyone with the link: Viewer" and read with
    Google's gviz JSONP endpoint, which also works on old iOS Safari. */
 (function(){
-  var REMINDERS_SHEET_ID = "";
+  var REMINDERS_SHEET_ID = "1uCxtaLWr9j27OSJuw9PwtRCV2Y6Ep3wYbx2H4Opo33Y";
   var STORAGE_KEY = "meteoRemindersSheet";
   var DAYS = ["Нд","Пн","Вт","Ср","Чт","Пт","Сб"];
   var DONE = ["true","так","+","x","х","✓","✔","✅","готово","зроблено","yes","1","v"];
