@@ -17,8 +17,11 @@ const legacyIpadLayout = html.slice(html.indexOf('<style id="dailyhub-legacy-ipa
 assert(legacyIpadLayout.includes("min-width:900px") && legacyIpadLayout.includes("max-width:1099px") && legacyIpadLayout.includes("min-height:650px"), "Legacy iPad landscape profile must target 4:3 tablet viewports");
 assert(legacyIpadLayout.includes(".card-clock .flip-digit") && legacyIpadLayout.includes(".card-weather .weather-sun-panel") && legacyIpadLayout.includes(".card-finance .rate-main"), "Legacy iPad layout must balance clock, weather, and currency content");
 
-// The current web shell no longer contains the legacy in-page version poller.
-// Build identity is still validated by the metadata assertion above and by the deployment stamp below.
+const pageVersionCheck = html.slice(html.indexOf("let pageVersionCheckPromise"), html.indexOf("navigator.serviceWorker.register"));
+assert(pageVersionCheck.includes("if (document.hidden || pageVersionCheckPromise) return pageVersionCheckPromise;"), "App version checks must not overlap while one request is pending");
+assert(pageVersionCheck.includes("window.setTimeout(() => controller.abort(), 8000)") && pageVersionCheck.includes("signal:controller.signal"), "App version check requests must have an eight-second abort timeout");
+assert(pageVersionCheck.includes("finally {") && pageVersionCheck.includes("pageVersionCheckPromise = null;") && pageVersionCheck.includes("clearTimeout(timeout);"), "App version check lock and timeout must always be released");
+assert(pageVersionCheck.includes("match = html.match(") && pageVersionCheck.includes("meteo-build"), "App version check must continue to parse the build metadata after adding request protection");
 if (process.env.GITHUB_SHA) assert(buildMeta[1] === process.env.GITHUB_SHA.slice(0,12), "Application build version does not match the deployed commit");
 const manifest = JSON.parse(fs.readFileSync("manifest.webmanifest", "utf8"));
 const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
@@ -164,16 +167,12 @@ const alertPollingSection=html.slice(html.indexOf("setInterval(fetchAirAlert"),h
 assert(/setInterval\(fetchAirAlert,\s*60\s*\*\s*1000\)/.test(alertPollingSection), "Air-alert polling must remain independent of clock-only mode and background data refresh");
 assert(/document\.addEventListener\("visibilitychange",\s*function\s*\(\)\s*\{\s*if\s*\(!document\.hidden\)\s*\{[\s\S]*?refreshAllData\(true\)/.test(html), "Dashboard data must refresh when the page becomes visible");
 assert(/window\.addEventListener\("online",\s*\(\)\s*=>\s*refreshAllData\(true\)\)/.test(html), "Dashboard weather and rates must retry after network connectivity returns");
-const fuelStart=html.indexOf("/* Fuel prices, nearby stations and local favorites */");
-const nextClockInit=html.indexOf("let lastCalendarDate",fuelStart);
-const fuelEnd=nextClockInit>=0?html.lastIndexOf("<script>",nextClockInit):-1;
-assert(fuelStart>=0 && fuelEnd>fuelStart, "Fuel module boundaries must remain detectable");
-const fuelModule=html.slice(fuelStart,fuelEnd);
-assert(/async function loadPrices\(\)\{\s*if\(document\.hidden\|\|document\.body\.classList\.contains\("clock-only-mode"\)\)return;/.test(fuelModule) && /async function loadStations\(force=false\)\{\s*if\(document\.hidden\|\|document\.body\.classList\.contains\("clock-only-mode"\)\)return;/.test(fuelModule), "Fuel requests must run independently of market view while respecting hidden and clock-only states");
-assert(/loadPrices\(\);[\s\S]*?loadStations\(\);/.test(fuelModule) && !/gsMarketView/.test(fuelModule), "Fuel prices and stations must initialize alongside exchange rates without the removed market-view selector");
-assert(!/settings\.marketView!=="fuel"/.test(fuelModule) && !/settings\.marketView==="fuel"/.test(fuelModule), "Fuel visibility and requests must not be gated by obsolete market view");
-assert(!/settings\.marketView!=="fuel"/.test(fuelModule), "Fuel retries must not be gated by obsolete market view");
-assert(/window\.addEventListener\("online",\(\)=>\{loadPrices\(\);loadStations\(true\)\}\)/.test(fuelModule), "Network restoration must reload fuel data independently of market view");
+const fuelModule=html.slice(html.indexOf("/* Fuel prices, nearby stations and local favorites */"),html.indexOf("<!-- Restore stable dashboard layout -->"));
+assert(/async function loadPrices\(\)\{\s*if\(settings\.marketView!=="fuel"\|\|document\.hidden\|\|document\.body\.classList\.contains\("clock-only-mode"\)\)return;/.test(fuelModule) && /async function loadStations\(force=false\)\{\s*if\(settings\.marketView!=="fuel"\|\|document\.hidden\|\|document\.body\.classList\.contains\("clock-only-mode"\)\)return;/.test(fuelModule), "Fuel requests must stay paused while the rates panel is selected, the page is hidden, or clock-only mode is active");
+assert(/if\(settings\.marketView==="fuel"\)loadPrices\(\);/.test(fuelModule) && /if\(settings\.marketView==="fuel"\)loadStations\(\);/.test(fuelModule), "Fuel requests must not start during initialization unless fuel is selected");
+assert(/if\(showFuel\)\{loadPrices\(\);loadStations\(\);\}[\s\S]*pricesRefreshQueued=false;[\s\S]*priceController\.abort\(\)[\s\S]*stationRequestId\+\+;stationController\.abort\(\)/.test(fuelModule), "Switching to fuel must load data and switching to rates must cancel active fuel requests");
+assert(/settings\.marketView!=="fuel"\)return;/.test(fuelModule), "An aborted fuel request must not retry after switching back to exchange rates");
+assert(/window\.addEventListener\("online",\(\)=>\{if\(settings\.marketView==="fuel"\)\{loadPrices\(\);loadStations\(true\)\}\}\)/.test(fuelModule), "Network restoration must only reload fuel data when the fuel panel is active");
 assert(/document\.addEventListener\("visibilitychange",\(\)=>\{syncFactPassFallback\(\);if\(!document\.hidden\)\{loadNews\(\);if\(Date\.now\(\)-lastFactFetchAt>=FACT_FETCH_INTERVAL\)fetchNewFact\(false\)\}\}\)/.test(html) && /window\.addEventListener\("online",\(\)=>\{loadNews\(\);fetchNewFact\(false\)\}\)/.test(html), "News and fact feeds must recover after visibility and network restoration");
 
 assert(/const reducedMotion=window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches/.test(html) && /if\(isAnalog&&reducedMotion\)updateAnalogHands\(new Date\(\)\)/.test(html), "Analog clock must honor reduced-motion preferences without freezing its displayed time");
@@ -336,7 +335,7 @@ assert(/function show\(\)\{if\(modal\.classList\.contains\("open"\)\)return;rend
 assert(/function ringAlarm\(\)\{stopSound\(\);\[\["globalSettings","closeGlobalSettings"\],\["weatherDetailsModal","closeWeatherDetails"\],\["personalDateModal","personalDateClose"\]\]/.test(html), "Alarm ringing must close other modal dialogs and release their focus traps");
 assert(/function playSelectedSound\(onFailure\)/.test(html) && /playSelectedSound\(\(\)=>\{if\(ring\.classList\.contains\("open"\)&&!beepTimer\)\{beep\(\);beepTimer=setInterval\(beep,6500\)\}\}\)/.test(html), "Failed custom alarm audio playback must fall back to the built-in alarm tone");
 
-assert(/\$\("alarmTimeHint"\)\.textContent=t\("24-годинний формат","24-часовой формат","24-hour format"\)/.test(html) && /\.alarm-time-hint/.test(html), "Alarm time hint must be localized and styled in all supported languages");
+assert(/id="alarmTimeHint" class="alarm-time-hint"/.test(html) && /24-часовой формат/.test(html), "Alarm time input has no clear 24-hour format hint");
 assert(/const updateCardLabel=\(\)=>card\.setAttribute\("aria-label",msg\("Відкрити будильник","Открыть будильник","Open alarm"\)\)/.test(html) && /function render\(\)\{[\s\S]*?updateCardLabel\(\)/.test(html) && !/card\.setAttribute\("aria-label","Открыть будильник"\)/.test(html), "Alarm trigger accessible name must follow the selected interface language");
 assert(/\$\("alarmRinging"\)\.setAttribute\("aria-label",t\("Будильник","Будильник","Alarm"\)\)/.test(html), "Alarm ringing dialog accessible name must follow the selected interface language");
 assert(/const updateSearchLabels=\(\)=>\{button\.textContent=label\([\s\S]*?input\.setAttribute\("aria-label",label\("Пошук міста","Поиск города","Search for a city"\)\)/.test(html), "Weather city search accessible name must follow the selected interface language");

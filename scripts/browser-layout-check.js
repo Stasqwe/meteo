@@ -87,7 +87,7 @@ function overlap(a, b) {
         });
         const page = await context.newPage();
         const pageErrors = [];
-        page.on("pageerror", error => pageErrors.push(error.stack || error.message));
+        page.on("pageerror", error => pageErrors.push(error.message));
         await page.addInitScript(view => {
           let saved = {};
           try { saved = JSON.parse(localStorage.getItem("meteoBentoSettings") || "{}"); } catch (_) {}

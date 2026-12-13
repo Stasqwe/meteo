@@ -6269,7 +6269,7 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
      </div>
    </section>
 
-  <section class="card card-fuel" id="fuelCard" aria-label="Цены на топливо">
+  <section class="card card-fuel market-hidden" id="fuelCard" aria-label="Цены на топливо">
     <div class="fuel-head">
       <div class="section-label" id="fuelTitle">ЦЕНЫ НА ТОПЛИВО · ПО СЕТЯМ</div>
       <div class="fuel-sub" id="fuelTypeCaption">А-95 · грн/л</div>
@@ -7906,8 +7906,12 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
   if(cfg.clockStyle==="hybrid"||cfg.clockStyle==="dial-digital")cfg.clockStyle="analog";
   document.documentElement.dataset.clockStyle=cfg.clockStyle||"classic";
   window.dispatchEvent(new Event("meteo-clock-style-change"));
+  const tvMode=document.documentElement.classList.contains("tv-mode");
+  const showFuel=cfg.marketView==="fuel";
   const financeCard=$("financeCard"),fuelCard=$("fuelCard"),fuelSettings=$("fuelSettingsGroup");
-  [financeCard,fuelCard,fuelSettings].forEach(el=>{if(el)el.classList.remove("market-hidden")});
+  if(financeCard)financeCard.classList.toggle("market-hidden",!tvMode&&showFuel);
+  if(fuelCard)fuelCard.classList.toggle("market-hidden",!tvMode&&!showFuel);
+  if(fuelSettings)fuelSettings.classList.toggle("market-hidden",!tvMode&&!showFuel);
   document.documentElement.dataset.palette=cfg.palette||"cyan";
   document.documentElement.style.fontFamily=cfg.font==="system"?' -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif':cfg.font;
   document.documentElement.style.setProperty("--ui-scale",cfg.scale);
@@ -8592,7 +8596,7 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
  $("gsLang").addEventListener("change",e=>{cfg.lang=e.target.value;save();apply();$("refreshNowBtn").click()});
  $("gsClockStyle").addEventListener("change",e=>{cfg.clockStyle=e.target.value;save();apply()});
  $("gsTheme").addEventListener("change",e=>{cfg.theme=e.target.value;save();apply()});
- $("gsMarketView").addEventListener("change",e=>{cfg.marketView=e.target.value;save();apply();loadPrices();loadStations()});
+ $("gsMarketView").addEventListener("change",e=>{cfg.marketView=e.target.value;save();apply()});
  $("gsPalette").addEventListener("change",e=>{cfg.palette=e.target.value;save();apply()});
  $("gsTextColor").addEventListener("input",e=>{cfg.textColor=e.target.value;save();apply()});
  $("gsBgColor").addEventListener("input",e=>{cfg.bgColor=e.target.value;save();apply()});
@@ -8645,6 +8649,8 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
  apply();loadNews();fetchNewFact(true);window.loadAlertRegions();setInterval(showNextNewsTitle,25*1000);setInterval(loadNews,10*60*1000);setInterval(()=>{if(!document.hidden&&factQueue.length<3&&!factController)fetchNewFact(false)},60*1000);window.addEventListener("online",()=>{loadNews();fetchNewFact(false)});document.addEventListener("visibilitychange",()=>{syncFactPassFallback();if(!document.hidden){loadNews();if(Date.now()-lastFactFetchAt>=FACT_FETCH_INTERVAL)fetchNewFact(false)}});
 })();
 </script>
+
+
 <script>
 /* Automatic app updates for the iPhone Home Screen version */
 (function(){
@@ -8697,6 +8703,7 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
   }, 15 * 60 * 1000);
 })();
 </script>
+
 <script>
 window.meteoTrapFocus=function(modal,preferred,returnTarget){
  const panel=modal.querySelector('[role="dialog"]')||modal,selector='a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -8730,6 +8737,57 @@ window.meteoTrapFocus=function(modal,preferred,returnTarget){
  document.addEventListener("keydown",e=>{if(e.key==="Escape")hide()});
 })();
 </script>
+
+
+<div id="alarmModal" aria-hidden="true">
+ <div class="alarm-sheet" role="dialog" aria-modal="true" aria-labelledby="alarmTitle">
+  <div class="alarm-head">
+   <div class="alarm-head-icon" aria-hidden="true">⏰</div>
+   <div class="alarm-head-copy">
+    <h2 id="alarmTitle">Будильник</h2>
+    <p class="alarm-kicker">Настрой время и выбери мелодию пробуждения</p>
+   </div>
+  </div>
+  <div class="alarm-time-wrap">
+   <span class="alarm-time-caption">Время пробуждения</span>
+   <input id="alarmTime" class="alarm-time" type="time" value="07:00" aria-label="Время будильника">
+   <span id="alarmTimeHint" class="alarm-time-hint">24-часовой формат</span>
+  </div>
+  <div class="alarm-section">
+   <label for="alarmSound" class="alarm-field-label">Звук будильника</label>
+   <select id="alarmSound" class="alarm-sound-select">
+    <option value="classic">Классический звонок</option>
+    <option value="digital">Электронный сигнал</option>
+    <option value="gentle">Мягкая мелодия</option>
+    <option value="sunrise">Рассвет · фортепиано</option>
+    <option value="raindrop">Капли дождя</option>
+    <option value="cosmos">Космос · эмбиент</option>
+    <option value="custom">Моя музыка</option>
+   </select>
+   <button type="button" id="alarmPreview" class="alarm-preview">▶ Проверить звук</button>
+  </div>
+  <div class="alarm-section music">
+   <label for="alarmMusicFile" class="alarm-file-label">Добавить свою музыку (MP3, M4A, WAV, до 15 МБ)</label>
+   <input id="alarmMusicFile" type="file" accept="audio/*">
+   <p id="alarmSoundStatus" class="alarm-sound-status">Можно выбрать встроенный сигнал или загрузить свой аудиофайл</p>
+  </div>
+  <div class="alarm-note"><span class="alarm-note-icon" aria-hidden="true">ⓘ</span><div><p id="alarmStatus">Будильник выключен. Срабатывание возможно, пока страница открыта и устройство не приостановило её.</p></div></div>
+  <audio id="alarmCustomAudio" loop preload="none"></audio>
+  <div class="alarm-actions">
+   <button type="button" class="primary" id="alarmSave">Включить</button>
+   <button type="button" id="alarmOff">Выключить</button>
+   <button type="button" id="alarmClose">Закрыть</button>
+  </div>
+ </div>
+</div>
+<div id="alarmRinging" role="dialog" aria-modal="true" aria-label="Будильник" aria-hidden="true">
+ <div class="alarm-sheet">
+  <h2>⏰ Пора вставать!</h2>
+  <p>Сработал будильник</p>
+  <div class="alarm-actions"><button type="button" class="primary" id="alarmStop">Остановить</button></div>
+ </div>
+</div>
+
 <script>
 (function(){
  const $=id=>document.getElementById(id);
@@ -8861,6 +8919,7 @@ const previewDuration=["sunrise","raindrop","cosmos"].includes(alarm?.sound)?620
 })();
 </script>
 
+<script>
 /* Fuel prices, nearby stations and local favorites */
 (function(){
  const $=id=>document.getElementById(id);
@@ -9033,12 +9092,6 @@ const previewDuration=["sunrise","raindrop","cosmos"].includes(alarm?.sound)?620
   $("gsFuelTypeLabel").textContent=en?"Fuel type":ru?"Вид топлива":"Вид пального";
   $("gsFuelNetworksLabel").textContent=en?"Show fuel station brands":ru?"Показывать сети АЗС":"Показувати мережі АЗС";
   $("gsFuelStationsTitle").textContent=en?"Choose individual stations":ru?"Выбрать отдельные АЗС":"Обрати окремі АЗС";
-   function updateLabels(){
-  const ru=isRu(),en=readSettings().lang==="en";
-  $("gsFuelSettingsTitle").textContent=en?"Fuel settings":ru?"Настройки топлива":"Налаштування пального";
-  $("gsFuelTypeLabel").textContent=en?"Fuel type":ru?"Вид топлива":"Вид пального";
-  $("gsFuelNetworksLabel").textContent=en?"Show fuel station brands":ru?"Показывать сети АЗС":"Показувати мережі АЗС";
-  $("gsFuelStationsTitle").textContent=en?"Choose individual stations":ru?"Выбрать отдельные АЗС":"Обрати окремі АЗС";
   $("gsFuelFindStations").textContent=en?"Find stations near weather location":ru?"Найти АЗС возле города погоды":"Знайти АЗС біля міста погоди";
   $("gsFuelStationSearch").placeholder=en?"Search by name or address":ru?"Поиск по названию или адресу":"Пошук за назвою або адресою";
   $("gsFuelStationSearch").setAttribute("aria-label",en?"Search fuel stations by name or address":ru?"Поиск АЗС по названию или адресу":"Пошук АЗС за назвою або адресою");
@@ -9059,7 +9112,7 @@ const previewDuration=["sunrise","raindrop","cosmos"].includes(alarm?.sound)?620
   }
  }
  async function loadPrices(){
-  if(document.hidden||document.body.classList.contains("clock-only-mode"))return;
+  if(settings.marketView!=="fuel"||document.hidden||document.body.classList.contains("clock-only-mode"))return;
   if(loadingPrices){pricesRefreshQueued=true;fuelDiagnostic("загрузка уже выполняется; повторное обновление поставлено в очередь");return}
   loadingPrices=true;
   fuelDiagnostic("запуск загрузчика…");
@@ -9112,7 +9165,7 @@ const previewDuration=["sunrise","raindrop","cosmos"].includes(alarm?.sound)?620
      return;
     }catch(e){
      lastError=e&&e.name==="AbortError"?new Error("Fuel data request timed out"):e;
-     if(document.body.classList.contains("clock-only-mode"))return;
+     if(document.body.classList.contains("clock-only-mode")||settings.marketView!=="fuel")return;
      fuelDiagnostic("ошибка, попытка "+(attempt+1)+"/3: "+(lastError?.message||String(lastError)));
      if(attempt<2)await new Promise(resolve=>setTimeout(resolve,900*(attempt+1)));
     }finally{
@@ -9157,7 +9210,7 @@ const previewDuration=["sunrise","raindrop","cosmos"].includes(alarm?.sound)?620
   return [];
  }
  async function loadStations(force=false){
-  if(document.hidden||document.body.classList.contains("clock-only-mode"))return;
+  if(settings.marketView!=="fuel"||document.hidden||document.body.classList.contains("clock-only-mode"))return;
   if(stationLoading&&!force)return;const loc=weatherLoc();
   if(!force){try{
    const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");
@@ -9212,21 +9265,31 @@ const previewDuration=["sunrise","raindrop","cosmos"].includes(alarm?.sound)?620
  $("gsFuelType").addEventListener("change",e=>{const previous=currentFuel();settings.fuelType=e.target.value;if(!writeSettings()){settings.fuelType=previous;e.target.value=previous;}stations=stations.map(st=>({...st,price:stationPrice(st),priceFuel:currentFuel()}));renderPrices();renderFavoriteStations();loadStations(true)});
  window.addEventListener("meteo-language-change",updateLabels);
  $("gsLang").addEventListener("change",()=>setTimeout(updateLabels,0));
- // The legacy market-view selector no longer controls fuel visibility or loading.
+ $("gsMarketView").addEventListener("change",()=>setTimeout(()=>{
+  settings=readSettings();
+  const showFuel=(settings.marketView==="fuel"||document.documentElement.classList.contains("tv-mode"));
+  $("fuelSettingsGroup").classList.toggle("market-hidden",!showFuel);
+  if(showFuel){loadPrices();loadStations();}
+  else{
+   pricesRefreshQueued=false;
+   if(priceController)priceController.abort();
+   if(stationController){stationRequestId++;stationController.abort();stationController=null;stationLoading=false;}
+  }
+ },0));
  $("gsFuelFindStations").addEventListener("click",()=>loadStations(true));
  $("gsFuelStationSearch").addEventListener("input",renderStationPicker);
  window.addEventListener("meteo-weather-location-change",()=>{stations=[];stationDataStale=false;loadStations(true)});
- // Currency rates and fuel are both active dashboard data sources.
- loadPrices();
+ // Load fuel data only when the fuel panel is selected.
+ if(settings.marketView==="fuel")loadPrices();
  try{updateLabels()}catch(error){
   console.error("Fuel widget initialization:",error);
   const box=$("fuelNetworkList");
   if(box)box.textContent=(isEn()?"Fuel widget UI error: ":isRu()?"Ошибка интерфейса топлива: ":"Помилка інтерфейсу пального: ")+(error&&error.message?error.message:"unknown error");
  }
- loadStations();
+ if(settings.marketView==="fuel")loadStations();
  setInterval(loadPrices,5*60*1000);setInterval(()=>loadStations(true),30*60*1000);
-  window.addEventListener("online",()=>{loadPrices();loadStations(true)});
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!document.body.classList.contains("clock-only-mode")){loadPrices();loadStations()}});
+  window.addEventListener("online",()=>{if(settings.marketView==="fuel"){loadPrices();loadStations(true)}});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!document.body.classList.contains("clock-only-mode")&&settings.marketView==="fuel"){loadPrices();loadStations()}});
   window.addEventListener("dailyhub-clock-mode-change",()=>{
    if(document.body.classList.contains("clock-only-mode")){
     pricesRefreshQueued=false;
@@ -9237,7 +9300,11 @@ const previewDuration=["sunrise","raindrop","cosmos"].includes(alarm?.sound)?620
    }
   });
 })();
+</script>
 
+
+<!-- Restore stable dashboard layout -->
+<!-- Independent clock heartbeat: keeps the clock running even if another widget script fails -->
 <script>
 (function(){
   let lastCalendarDate="";
@@ -11730,37 +11797,6 @@ html.tv-mode button,html.tv-mode [role="button"],html.tv-mode [onclick]{
 </style>
 
 </script>
-<style id="dailyhub-combined-market-panels">
-/* Currency rates and fuel are independent dashboard cards, always visible together. */
-#gsMarketViewRow { display:none !important; }
-@media (min-width:1100px) {
-  html:not(.tv-mode) .dashboard > .card-calendar { grid-column:1 / span 6 !important; grid-row:2 !important; }
-  html:not(.tv-mode) .dashboard > .card-finance { grid-column:7 / span 3 !important; grid-row:2 !important; }
-  html:not(.tv-mode) .dashboard > .card-fuel { grid-column:10 / span 3 !important; grid-row:2 !important; }
-}
-@media screen and (orientation:landscape) and (min-width:320px) and (max-width:1099px) {
-  html.device-mobile .dashboard,
-  html.device-tablet .dashboard {
-    grid-template-rows:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 32px !important;
-  }
-  html.device-mobile .dashboard > .card-calendar,
-  html.device-tablet .dashboard > .card-calendar {
-    grid-column:1 !important; grid-row:2 / span 2 !important;
-  }
-  html.device-mobile .dashboard > .card-finance,
-  html.device-tablet .dashboard > .card-finance {
-    grid-column:2 !important; grid-row:2 !important;
-  }
-  html.device-mobile .dashboard > .card-fuel,
-  html.device-tablet .dashboard > .card-fuel {
-    grid-column:2 !important; grid-row:3 !important;
-  }
-  html.device-mobile .dashboard > .ticker-card,
-  html.device-tablet .dashboard > .ticker-card {
-    grid-column:1 / -1 !important; grid-row:4 !important;
-  }
-}
-</style>
 </body>
 </html>
 
