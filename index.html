@@ -6158,6 +6158,25 @@ html.tv-mode .dashboard > #financeCard,
 html.tv-mode .dashboard > #fuelCard {display:flex!important;}
 html.tv-mode #gsMarketViewRow {display:none!important;}
 </style>
+<style id="reminders-card-style">
+/* Reminders from a Google Sheet, shown in place of the exchange-rate card */
+.dashboard>.card.card-reminders{grid-column:2;grid-row:2;justify-content:flex-start!important;overflow:hidden}
+.reminders-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.reminders-title{font-size:15px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted)}
+.reminders-updated{font-size:12px;color:var(--text-muted)}
+.reminders-list{display:block;min-height:0;overflow:hidden}
+.reminder-item{display:flex;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--card-border);color:var(--text-main);font-size:19px;line-height:1.25}
+.reminder-item:last-child{border-bottom:0}
+.reminder-dot{flex:0 0 22px;width:22px;height:22px;margin:1px 12px 0 0;border-radius:50%;border:2px solid var(--text-muted);box-sizing:border-box}
+.reminder-body{flex:1 1 auto;min-width:0;overflow-wrap:break-word;word-wrap:break-word}
+.reminder-when{display:block;margin-top:3px;font-size:14px;color:var(--text-muted)}
+.reminder-item.soon .reminder-dot{border-color:#fbbf24}
+.reminder-item.soon .reminder-when{color:#fbbf24}
+.reminder-item.late .reminder-dot{border-color:#f87171}
+.reminder-item.late .reminder-when{color:#f87171}
+.reminders-info{font-size:14px;color:var(--text-muted)}
+.reminders-info.error{color:#f87171}
+</style>
 </head>
 <body class="weather-snow">
   <div class="weather-layer" id="weatherLayer" aria-hidden="true">
@@ -6261,13 +6280,19 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
     </div>
   </section>
 
-  <section class="card card-finance" id="financeCard">
+  <section class="card card-finance" id="financeCard" style="display:none!important" aria-hidden="true">
     <div class="section-label">КУРСИ НБУ</div>
     <div class="rates-grid">
        <div><div class="rate-caption"><span class="currency-badge">$</span> USD / UAH</div><div class="rate-value-row"><div class="rate-main" id="usdRate">--.-- грн</div><span class="rate-trend" id="usdTrend" hidden></span></div><div class="sub-line" id="usdNote">Оновлення з НБУ...</div></div>
        <div><div class="rate-caption"><span class="currency-badge">€</span> EUR / UAH</div><div class="rate-value-row"><div class="rate-main" id="eurRate">--.-- грн</div><span class="rate-trend" id="eurTrend" hidden></span></div><div class="sub-line" id="eurNote">Оновлення з НБУ...</div></div>
      </div>
    </section>
+
+  <section class="card card-reminders" id="remindersCard" aria-label="Нагадування">
+    <div class="reminders-head"><span class="reminders-title">Нагадування</span><span class="reminders-updated" id="remindersUpdated"></span></div>
+    <div class="reminders-list" id="remindersList"></div>
+    <div class="reminders-info" id="remindersInfo">Завантаження нагадувань…</div>
+  </section>
 
   <section class="card card-fuel market-hidden" id="fuelCard" aria-label="Цены на топливо">
     <div class="fuel-head">
@@ -11796,6 +11821,151 @@ html.tv-mode button,html.tv-mode [role="button"],html.tv-mode [onclick]{
 }
 </style>
 
+</script>
+<script id="reminders-card-script">
+/* Reminders from a Google Sheet (columns: Нагадування | Коли | Готово).
+   The sheet is shared as "Anyone with the link: Viewer" and read with
+   Google's gviz JSONP endpoint, which also works on old iOS Safari. */
+(function(){
+  var REMINDERS_SHEET_ID = "";
+  var STORAGE_KEY = "meteoRemindersSheet";
+  var DAYS = ["Нд","Пн","Вт","Ср","Чт","Пт","Сб"];
+  var DONE = ["true","так","+","x","х","✓","✔","✅","готово","зроблено","yes","1","v"];
+  var MAX_ITEMS = 7;
+  var listEl = document.getElementById("remindersList");
+  var infoEl = document.getElementById("remindersInfo");
+  var updEl = document.getElementById("remindersUpdated");
+  if (!listEl || !infoEl) return;
+  var seq = 0, lastOk = 0, cache = null;
+
+  function sheetFromText(t){
+    if (!t) return null;
+    t = String(t);
+    var m = /\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/.exec(t) || /^([a-zA-Z0-9_-]{20,})$/.exec(t.replace(/^\s+|\s+$/g,""));
+    if (!m) return null;
+    var g = /[#&?]gid=(\d+)/.exec(t);
+    return { id: m[1], gid: g ? g[1] : "" };
+  }
+  function getSheet(){
+    var q = /[?&]sheet=([^&#]+)/.exec(location.search);
+    if (q) {
+      var fromUrl = sheetFromText(decodeURIComponent(q[1]));
+      if (fromUrl) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(fromUrl)); } catch(e){} return fromUrl; }
+    }
+    if (REMINDERS_SHEET_ID) return sheetFromText(REMINDERS_SHEET_ID);
+    try { var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); if (saved && saved.id) return saved; } catch(e){}
+    return null;
+  }
+  function pad(n){ return (n < 10 ? "0" : "") + n; }
+  function esc(t){ return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+  function trim(t){ return String(t).replace(/^\s+|\s+$/g,""); }
+  function val(c){ return (c && c.v !== null && c.v !== undefined) ? c.v : null; }
+  function text(c){
+    if (!c) return "";
+    if (c.f !== null && c.f !== undefined && c.f !== "") return String(c.f);
+    return (c.v === null || c.v === undefined) ? "" : String(c.v);
+  }
+  function isDone(c){
+    var v = val(c);
+    if (v === true) return true;
+    if (v === false || v === null) return false;
+    var s = trim(v).toLowerCase();
+    for (var i = 0; i < DONE.length; i++) if (s === DONE[i]) return true;
+    return false;
+  }
+  function dayStart(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+  /* Returns {t: ms, hasTime: bool} or null */
+  function parseWhen(c){
+    var v = val(c), now = new Date(), m;
+    if (v === null) return null;
+    if (Object.prototype.toString.call(v) === "[object Array]") return { t: dayStart(now) + ((v[0] || 0) * 60 + (v[1] || 0)) * 60000, hasTime: true };
+    var s = trim(v);
+    m = /^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+)(?:,(\d+))?)?\)$/.exec(s);
+    if (m) { var ht = m[4] !== undefined && m[4] !== ""; return { t: new Date(+m[1], +m[2], +m[3], ht ? +m[4] : 0, ht ? +m[5] : 0).getTime(), hasTime: ht }; }
+    m = /^(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{2,4}))?(?:\s+(\d{1,2})[:.](\d{2}))?$/.exec(s);
+    if (m) { var y = m[3] ? +m[3] : now.getFullYear(); if (y < 100) y += 2000; var ht2 = m[4] !== undefined && m[4] !== ""; return { t: new Date(y, +m[2] - 1, +m[1], ht2 ? +m[4] : 0, ht2 ? +m[5] : 0).getTime(), hasTime: ht2 }; }
+    m = /^(\d{1,2}):(\d{2})$/.exec(s);
+    if (m) return { t: dayStart(now) + (+m[1] * 60 + +m[2]) * 60000, hasTime: true };
+    return null;
+  }
+  function whenLabel(w, raw){
+    if (!w) return raw ? { text: esc(raw), cls: "" } : null;
+    var now = new Date(), today = dayStart(now), d = new Date(w.t), day = dayStart(d), label;
+    if (day === today) label = "Сьогодні";
+    else if (day === today + 86400000) label = "Завтра";
+    else if (day === today - 86400000) label = "Вчора";
+    else label = DAYS[d.getDay()] + " " + pad(d.getDate()) + "." + pad(d.getMonth() + 1);
+    if (w.hasTime) label += ", " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+    var cls = "", nowMs = now.getTime();
+    if (w.hasTime ? (w.t < nowMs) : (day < today)) { cls = "late"; label += " · прострочено"; }
+    else if (w.hasTime ? (w.t - nowMs < 2 * 3600000) : (day === today)) cls = "soon";
+    return { text: label, cls: cls };
+  }
+  function build(resp){
+    var list = [], rows = (resp && resp.table && resp.table.rows) ? resp.table.rows : [];
+    for (var i = 0; i < rows.length; i++) {
+      var c = rows[i].c || [], t = trim(text(c[0]));
+      if (!t || isDone(c[2])) continue;
+      var w = parseWhen(c[1]);
+      list.push({ text: t, when: w, raw: w ? "" : trim(text(c[1])), order: i });
+    }
+    list.sort(function(a, b){
+      if (a.when && b.when) return (a.when.t - b.when.t) || (a.order - b.order);
+      if (a.when) return -1;
+      if (b.when) return 1;
+      return a.order - b.order;
+    });
+    return list;
+  }
+  function render(){
+    if (!cache) return;
+    var html = "";
+    for (var i = 0; i < cache.length && i < MAX_ITEMS; i++) {
+      var r = cache[i], lab = whenLabel(r.when, r.raw);
+      html += '<div class="reminder-item' + (lab && lab.cls ? " " + lab.cls : "") + '"><span class="reminder-dot"></span><span class="reminder-body">' + esc(r.text) + (lab ? '<span class="reminder-when">' + lab.text + "</span>" : "") + "</span></div>";
+    }
+    listEl.innerHTML = html;
+    infoEl.className = "reminders-info";
+    infoEl.innerHTML = cache.length > MAX_ITEMS ? "і ще " + (cache.length - MAX_ITEMS) + "…" : (cache.length ? "" : "Нагадувань немає 🎉");
+    if (updEl && lastOk) { var d = new Date(lastOk); updEl.textContent = pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  }
+  function fail(kind, detail){
+    if (lastOk && kind !== "access") return;
+    infoEl.className = "reminders-info error";
+    infoEl.innerHTML = kind === "access" ? "Таблиця не відкрилась. Перевірте доступ «Усі, хто має посилання — читач»."
+      : kind === "google" ? "Google повернув помилку: " + esc(detail || "")
+      : "Немає зв'язку з Google Таблицею. Спробую ще раз за хвилину.";
+  }
+  function load(){
+    var sheet = getSheet();
+    if (!sheet) { infoEl.className = "reminders-info"; infoEl.innerHTML = "Таблицю з нагадуваннями ще не підключено."; return; }
+    seq += 1;
+    var cb = "meteoRemindersCb" + seq, done = false, s = document.createElement("script");
+    function finish(){ done = true; window[cb] = function(){}; if (s.parentNode) s.parentNode.removeChild(s); }
+    var timer = setTimeout(function(){ if (!done) { finish(); fail("net"); } }, 25000);
+    window[cb] = function(resp){
+      if (done) return;
+      clearTimeout(timer); finish();
+      if (!resp || resp.status === "error") {
+        var e = resp && resp.errors && resp.errors[0];
+        fail("google", e ? (e.detailed_message || e.message) : "");
+        return;
+      }
+      lastOk = new Date().getTime();
+      cache = build(resp);
+      render();
+    };
+    s.onload = function(){ setTimeout(function(){ if (!done) { clearTimeout(timer); finish(); fail("access"); } }, 1500); };
+    s.onerror = function(){ if (!done) { clearTimeout(timer); finish(); fail("net"); } };
+    s.src = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(sheet.id) + "/gviz/tq?tqx=out:json;responseHandler:" + cb + "&headers=1" + (sheet.gid ? "&gid=" + encodeURIComponent(sheet.gid) : "") + "&_=" + new Date().getTime();
+    document.getElementsByTagName("head")[0].appendChild(s);
+  }
+  window.meteoRemindersTest = { build: build, parseWhen: parseWhen, sheetFromText: sheetFromText };
+  load();
+  setInterval(load, 60 * 1000);
+  setInterval(render, 30 * 1000);
+  document.addEventListener("visibilitychange", function(){ if (!document.hidden) load(); });
+})();
 </script>
 </body>
 </html>
