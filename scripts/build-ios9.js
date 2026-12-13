@@ -99,6 +99,35 @@ html = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, function (whole, 
 const firstScript = html.search(/<script\b/i);
 html = html.slice(0, firstScript) + "<script id=\"ipad-ios9-polyfills\">\n" + polyfills + "\n</script>\n" + html.slice(firstScript);
 html = html.replace(/<title>([^<]*)<\/title>/i, "<title>$1 · iPad</title>");
+// iOS 9 Safari has no CSS grid and no flexbox gap. The dashboard is laid out
+// with grid, so on iOS 9 the cards fall out of view. This block, added last,
+// rebuilds the main layout with flexbox and margins. The data-ios9 attribute
+// (repeated for weight) lets these rules beat the page's own !important rules.
+const H = "html[data-ios9][data-ios9][data-ios9][data-ios9] body";
+const ios9Layout = [
+  H + "{height:auto!important;min-height:100%!important;overflow-y:auto!important;overflow-x:hidden!important}",
+  H + " .dashboard{display:-webkit-flex!important;display:flex!important;-webkit-flex-direction:row!important;flex-direction:row!important;-webkit-flex-wrap:wrap!important;flex-wrap:wrap!important;-webkit-align-items:stretch!important;align-items:stretch!important;-webkit-align-content:flex-start!important;align-content:flex-start!important;width:100%!important;max-width:none!important;height:auto!important;min-height:0!important;max-height:none!important;-webkit-animation:none!important;animation:none!important}",
+  H + " .dashboard>.card{-webkit-box-sizing:border-box!important;box-sizing:border-box!important;width:49%!important;-webkit-flex:0 0 49%!important;flex:0 0 49%!important;height:auto!important;min-height:300px!important;max-height:none!important;margin:0 0 12px 0!important}",
+  H + " .dashboard>.card-clock," + H + " .dashboard>.card-calendar{margin-right:2%!important}",
+  H + " .dashboard>.ticker-card{display:-webkit-flex!important;display:flex!important;-webkit-box-sizing:border-box!important;box-sizing:border-box!important;width:100%!important;-webkit-flex:0 0 100%!important;flex:0 0 100%!important;margin:0 0 12px 0!important}",
+  H + " .dashboard>.ticker-card>*{margin-right:8px!important}",
+  H + " .weather-layout{display:-webkit-flex!important;display:flex!important;-webkit-flex-direction:row!important;flex-direction:row!important;-webkit-align-items:stretch!important;align-items:stretch!important;width:100%!important}",
+  H + " .weather-primary{display:-webkit-flex!important;display:flex!important;-webkit-flex-direction:column!important;flex-direction:column!important;-webkit-justify-content:space-between!important;justify-content:space-between!important;-webkit-flex:7 1 0!important;flex:7 1 0!important;min-width:0!important;height:auto!important;min-height:0!important;margin-right:12px!important}",
+  H + " .weather-sun-panel{display:-webkit-flex!important;display:flex!important;-webkit-flex-direction:column!important;flex-direction:column!important;-webkit-justify-content:center!important;justify-content:center!important;-webkit-flex:5 1 0!important;flex:5 1 0!important;min-width:0!important}",
+  H + " .weather-sun-panel>*{margin:3px 0!important}",
+  H + " .rates-grid{display:-webkit-flex!important;display:flex!important}",
+  H + " .rates-grid>*{-webkit-flex:1 1 0!important;flex:1 1 0!important;min-width:0!important;margin-right:12px!important}",
+  H + " .week-grid{display:-webkit-flex!important;display:flex!important}",
+  H + " .week-grid>*{-webkit-flex:1 1 0!important;flex:1 1 0!important;min-width:0!important;margin:0 3px!important}",
+  H + " .daily-forecast{display:-webkit-flex!important;display:flex!important;-webkit-flex-wrap:wrap!important;flex-wrap:wrap!important}",
+  H + " .daily-item{-webkit-flex:1 1 0!important;flex:1 1 0!important;min-width:0!important;margin:0 4px!important}",
+  H + " .time-block>*{margin-right:6px}"
+].join("\n");
+html = html.replace(/<html\b/i, "<html data-ios9");
+const bodyEnd = html.lastIndexOf("</body>");
+const styleTag = "<style id=\"ipad-ios9-layout\">\n" + ios9Layout + "\n</style>\n";
+html = bodyEnd >= 0 ? html.slice(0, bodyEnd) + styleTag + html.slice(bodyEnd) : html + styleTag;
+
 
 fs.writeFileSync(out, html, "utf8");
 console.log("iOS 9 iPad build complete:", out, scriptCount, "scripts,", Math.round(html.length / 1024), "KB");
