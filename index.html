@@ -6164,15 +6164,6 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
 #financeCard.has-reminders>.section-label,#financeCard.has-reminders>.rates-grid{display:none!important}
 #financeCard.has-reminders{display:flex;flex-direction:column}
 .reminders-box{display:block;flex:1 1 auto;min-height:0;overflow:hidden}
-.diesel-box{flex:0 0 auto;margin-top:10px;padding-top:10px;border-top:1px solid var(--card-border)}
-.diesel-box .reminders-head{margin-bottom:6px}
-.diesel-row{display:flex;justify-content:space-between}
-.diesel-item{flex:1 1 0;margin-right:8px;padding:6px 8px;border-radius:10px;background:var(--chip-bg);text-align:center}
-.diesel-item:last-child{margin-right:0}
-.diesel-name{display:block;font-size:13px;color:var(--text-muted)}
-.diesel-price{display:block;font-size:22px;font-weight:700;color:var(--text-main)}
-.diesel-item.cheapest .diesel-price{color:#4ade80}
-.diesel-empty{font-size:14px;color:var(--text-muted)}
 .shopping-box{flex:0 0 auto;margin-top:8px}
 .shopping-box .reminders-head{margin-bottom:6px}
 .shopping-list{display:flex;flex-wrap:wrap}
@@ -6318,10 +6309,6 @@ body.dashboard-night #nightDimOverlay{opacity:1;background:rgba(0,0,0,.72)}
     <div class="shopping-box" id="shoppingBox" hidden>
       <div class="reminders-head"><span class="reminders-title">Купити</span></div>
       <div class="shopping-list" id="shoppingList"></div>
-    </div>
-    <div class="diesel-box" id="dieselBox" aria-label="Ціни на дизель">
-      <div class="reminders-head"><span class="reminders-title">Дизель · грн/л</span><span class="reminders-updated" id="dieselDate"></span></div>
-      <div class="diesel-row" id="dieselRow"><span class="diesel-empty">Завантаження цін…</span></div>
     </div>
    </section>
 
@@ -11862,7 +11849,7 @@ html.tv-mode button,html.tv-mode [role="button"],html.tv-mode [onclick]{
   var STORAGE_KEY = "meteoRemindersSheet";
   var DAYS = ["Нд","Пн","Вт","Ср","Чт","Пт","Сб"];
   var DONE = ["true","так","+","x","х","✓","✔","✅","готово","зроблено","yes","1","v"];
-  var MAX_ITEMS = 5;
+  var MAX_ITEMS = 6;
   var listEl = document.getElementById("remindersList");
   var infoEl = document.getElementById("remindersInfo");
   var updEl = document.getElementById("remindersUpdated");
@@ -12040,53 +12027,8 @@ html.tv-mode button,html.tv-mode [role="button"],html.tv-mode [onclick]{
 })();
 </script>
 <script id="diesel-night-script">
-/* Diesel prices for Ukrnafta, UPG and OKKO from fuel-prices.json (AZS24 open data,
-   refreshed by the site's build), plus a stronger night mode. ES5 for iOS 9. */
+/* New Year countdown, rain by hour and a stronger night mode. ES5 for iOS 9. */
 (function(){
-  var NETWORKS = [
-    { label: "Укрнафта", match: "укрнафт" },
-    { label: "UPG", match: "upg" },
-    { label: "OKKO", match: "okko" }
-  ];
-  var row = document.getElementById("dieselRow");
-  var dateEl = document.getElementById("dieselDate");
-  function fmt(n){ return (Math.round(n * 100) / 100).toFixed(2); }
-  function render(data){
-    var prices = (data && data.prices) || [], items = [], i, j, min = Infinity, latest = "";
-    for (i = 0; i < NETWORKS.length; i++) {
-      var found = null;
-      for (j = 0; j < prices.length; j++) {
-        var p = prices[j];
-        if (p && p.fuel === "dp" && String(p.network || "").toLowerCase().indexOf(NETWORKS[i].match) !== -1) { found = p; break; }
-      }
-      var v = found ? parseFloat(found.avg_uah) : NaN;
-      if (isFinite(v) && v > 0) { if (v < min) min = v; if (found.date > latest) latest = found.date; }
-      items.push({ label: NETWORKS[i].label, price: isFinite(v) && v > 0 ? v : null });
-    }
-    var html = "";
-    for (i = 0; i < items.length; i++) {
-      html += '<div class="diesel-item' + (items[i].price !== null && items[i].price === min ? " cheapest" : "") + '"><span class="diesel-name">' + items[i].label + '</span><span class="diesel-price">' + (items[i].price !== null ? fmt(items[i].price) : "—") + "</span></div>";
-    }
-    row.innerHTML = html;
-    if (dateEl && latest) { var d = latest.split("-"); dateEl.textContent = d.length === 3 ? d[2] + "." + d[1] : latest; }
-  }
-  function load(){
-    if (!row) return;
-    var xhr = new XMLHttpRequest();
-    xhr.open("GET", "fuel-prices.json?ts=" + new Date().getTime(), true);
-    xhr.timeout = 20000;
-    xhr.onreadystatechange = function(){
-      if (xhr.readyState !== 4) return;
-      if (xhr.status >= 200 && xhr.status < 300) {
-        try { render(JSON.parse(xhr.responseText)); return; } catch (e) {}
-      }
-      if (!row.querySelector(".diesel-item")) row.innerHTML = '<span class="diesel-empty">Ціни зараз недоступні</span>';
-    };
-    xhr.send();
-  }
-  load();
-  setInterval(load, 30 * 60 * 1000);
-
   /* New Year countdown */
   var nyEl = document.getElementById("newYearLine");
   function plural(n, one, few, many){
