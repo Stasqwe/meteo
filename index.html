@@ -6173,7 +6173,16 @@ html.tv-mode #gsMarketViewRow {display:none!important;}
 .diesel-price{display:block;font-size:22px;font-weight:700;color:var(--text-main)}
 .diesel-item.cheapest .diesel-price{color:#4ade80}
 .diesel-empty{font-size:14px;color:var(--text-muted)}
-/* Stronger night mode, 22:00-07:00; a touch lifts it for a minute */
+.shopping-box{flex:0 0 auto;margin-top:8px}
+.shopping-box .reminders-head{margin-bottom:6px}
+.shopping-list{display:flex;flex-wrap:wrap}
+.shopping-chip{margin:0 6px 6px 0;padding:4px 10px;border-radius:999px;background:var(--chip-bg);border:1px solid var(--card-border);color:var(--text-main);font-size:16px}
+.clock-extras{display:none}
+html[data-ios9] .clock-extras{display:block;margin-top:10px;text-align:center}
+.clock-extra{font-size:16px;line-height:1.4;color:var(--text-muted)}
+.clock-extra.warn{color:#fbbf24}
+.clock-extra.alert{color:#f87171}
+/* Stronger night mode, 20:00-07:00; a touch lifts it for a minute */
 body.dashboard-night #nightDimOverlay{opacity:1;background:rgba(0,0,0,.72)}
 .reminders-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
 .reminders-title{font-size:15px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted)}
@@ -6247,6 +6256,7 @@ body.dashboard-night #nightDimOverlay{opacity:1;background:rgba(0,0,0,.72)}
       <div class="clock-bar-ticks" aria-hidden="true"><span class="tick"></span><span class="tick"></span><span class="tick is-mid"></span><span class="tick"></span><span class="tick"></span></div>
     </div>
     <div id="dateText" class="date-line">Завантаження дати...</div>
+    <div class="clock-extras" id="clockExtras"><div class="clock-extra" id="newYearLine"></div><div class="clock-extra" id="kpLine"></div></div>
   </section>
 
   <section class="card card-weather" id="weatherCard" tabindex="0" role="button" aria-label="Открыть подробный прогноз">
@@ -6304,6 +6314,10 @@ body.dashboard-night #nightDimOverlay{opacity:1;background:rgba(0,0,0,.72)}
       <div class="reminders-head"><span class="reminders-title">Нагадування</span><span class="reminders-updated" id="remindersUpdated"></span></div>
       <div class="reminders-list" id="remindersList"></div>
       <div class="reminders-info" id="remindersInfo">Завантаження нагадувань…</div>
+    </div>
+    <div class="shopping-box" id="shoppingBox" hidden>
+      <div class="reminders-head"><span class="reminders-title">Купити</span></div>
+      <div class="shopping-list" id="shoppingList"></div>
     </div>
     <div class="diesel-box" id="dieselBox" aria-label="Ціни на дизель">
       <div class="reminders-head"><span class="reminders-title">Дизель · грн/л</span><span class="reminders-updated" id="dieselDate"></span></div>
@@ -11953,6 +11967,41 @@ html.tv-mode button,html.tv-mode [role="button"],html.tv-mode [onclick]{
       : kind === "google" ? "Google повернув помилку: " + esc(detail || "")
       : "Немає зв'язку з Google Таблицею. Спробую ще раз за хвилину.";
   }
+  var SHOPPING_GID = "777001";
+  var shopBox = document.getElementById("shoppingBox"), shopList = document.getElementById("shoppingList");
+  function renderShopping(resp){
+    if (!shopBox || !shopList) return;
+    var rows = (resp && resp.status !== "error" && resp.table && resp.table.rows) ? resp.table.rows : null;
+    if (!rows) return;
+    var html = "", n = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var c = rows[i].c || [], t = trim(text(c[0]));
+      if (!t || isDone(c[1]) || /^приклад/i.test(t)) continue;
+      if (n < 12) html += '<span class="shopping-chip">' + esc(t) + "</span>";
+      n++;
+    }
+    if (n > 12) html += '<span class="shopping-chip">+' + (n - 12) + "</span>";
+    shopList.innerHTML = html;
+    shopBox.hidden = n === 0;
+  }
+  function loadShopping(sheet){
+    if (!sheet || sheet.gid) return; /* only for the default reminders spreadsheet */
+    jsonp("https://docs.google.com/spreadsheets/d/" + encodeURIComponent(sheet.id) + "/gviz/tq?tqx=out:json;responseHandler:", "&headers=1&gid=" + SHOPPING_GID, renderShopping);
+  }
+  function jsonp(prefix, suffix, done){
+    seq += 1;
+    var cb = "meteoSheetCb" + seq, finished = false, s = document.createElement("script");
+    function cleanup(){ finished = true; window[cb] = function(){}; if (s.parentNode) s.parentNode.removeChild(s); }
+    var timer = setTimeout(function(){ if (!finished) cleanup(); }, 25000);
+    window[cb] = function(resp){ if (finished) return; clearTimeout(timer); cleanup(); done(resp); };
+    window.google = window.google || {};
+    google.visualization = google.visualization || {};
+    google.visualization.Query = google.visualization.Query || {};
+    google.visualization.Query.setResponse = function(resp){ if (window[cb]) window[cb](resp); };
+    s.onerror = function(){ if (!finished) { clearTimeout(timer); cleanup(); } };
+    s.src = prefix + cb + suffix + "&_=" + new Date().getTime();
+    document.getElementsByTagName("head")[0].appendChild(s);
+  }
   function load(){
     var sheet = getSheet();
     if (!sheet) { infoEl.className = "reminders-info"; infoEl.innerHTML = "Таблицю з нагадуваннями ще не підключено."; return; }
@@ -11971,6 +12020,7 @@ html.tv-mode button,html.tv-mode [role="button"],html.tv-mode [onclick]{
       lastOk = new Date().getTime();
       cache = build(resp);
       render();
+      loadShopping(sheet);
     };
     /* Google sometimes ignores responseHandler and calls its default handler */
     window.google = window.google || {};
@@ -12037,11 +12087,88 @@ html.tv-mode button,html.tv-mode [role="button"],html.tv-mode [onclick]{
   load();
   setInterval(load, 30 * 60 * 1000);
 
+  /* New Year countdown */
+  var nyEl = document.getElementById("newYearLine");
+  function plural(n, one, few, many){
+    var m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+  }
+  function updateNewYear(){
+    if (!nyEl) return;
+    var now = new Date(), y = now.getFullYear();
+    if (now.getMonth() === 0 && now.getDate() <= 7) { nyEl.textContent = "🎄 З Новим роком!"; return; }
+    var today = new Date(y, now.getMonth(), now.getDate()).getTime();
+    var days = Math.round((new Date(y + 1, 0, 1).getTime() - today) / 86400000);
+    nyEl.textContent = days === 1 ? "🎄 Завтра Новий рік!" : "🎄 До Нового року " + days + " " + plural(days, "день", "дні", "днів");
+  }
+  updateNewYear();
+  setInterval(updateNewYear, 60000);
+
+  /* Magnetic storms: NOAA SWPC planetary Kp forecast (free, open) */
+  var kpEl = document.getElementById("kpLine");
+  function kpLevel(k){
+    if (k >= 8) return "дуже сильна буря";
+    if (k >= 7) return "сильна буря";
+    if (k >= 6) return "помірна буря";
+    if (k >= 5) return "слабка буря";
+    if (k >= 4) return "збурене";
+    return "спокійне";
+  }
+  function parseKp(data){
+    var out = [], i, r, t, k, m;
+    if (!data || !data.length) return out;
+    for (i = 0; i < data.length; i++) {
+      r = data[i];
+      if (Object.prototype.toString.call(r) === "[object Array]") { t = r[0]; k = r[1]; }
+      else if (r && typeof r === "object") { t = r.time_tag; k = r.kp !== undefined ? r.kp : r.Kp; }
+      else continue;
+      m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(t));
+      k = parseFloat(k);
+      if (!m || !isFinite(k)) continue;
+      out.push({ t: Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]), kp: k });
+    }
+    return out;
+  }
+  function dayMax(rows, offset){
+    var now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset).getTime(), end = start + 86400000, max = -1;
+    for (var i = 0; i < rows.length; i++) if (rows[i].t >= start && rows[i].t < end && rows[i].kp > max) max = rows[i].kp;
+    return max;
+  }
+  function renderKp(rows){
+    var a = dayMax(rows, 0), b = dayMax(rows, 1);
+    if (a >= 0) a = Math.round(a);
+    if (b >= 0) b = Math.round(b);
+    if (a < 0 && b < 0) return;
+    var parts = [], worst = Math.max(a, b);
+    if (a >= 0) parts.push("сьогодні " + kpLevel(a) + " (Kp " + Math.round(a) + ")");
+    if (b >= 0) parts.push("завтра " + kpLevel(b) + " (Kp " + Math.round(b) + ")");
+    kpEl.textContent = "🧲 Магнітне поле: " + parts.join(", ");
+    kpEl.className = "clock-extra" + (worst >= 6 ? " alert" : worst >= 5 ? " warn" : "");
+  }
+  function loadKp(){
+    if (!kpEl) return;
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json", true);
+    xhr.timeout = 20000;
+    xhr.onreadystatechange = function(){
+      if (xhr.readyState !== 4) return;
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try { renderKp(parseKp(JSON.parse(xhr.responseText))); return; } catch (e) {}
+      }
+      if (!kpEl.textContent) kpEl.textContent = "🧲 Магнітне поле: немає даних";
+    };
+    xhr.send();
+  }
+  loadKp();
+  setInterval(loadKp, 60 * 60 * 1000);
+
   /* Night mode */
   var lastTouch = 0;
   function updateNight(){
     var h = new Date().getHours();
-    var night = (h >= 22 || h < 7) && (new Date().getTime() - lastTouch > 60000);
+    var night = (h >= 20 || h < 7) && (new Date().getTime() - lastTouch > 60000);
     var b = document.body;
     if (night) { if (!/\bdashboard-night\b/.test(b.className)) b.className += " dashboard-night"; }
     else b.className = b.className.replace(/\s*\bdashboard-night\b/g, "");
