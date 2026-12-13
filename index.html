@@ -11956,6 +11956,11 @@ html.tv-mode button,html.tv-mode [role="button"],html.tv-mode [onclick]{
       cache = build(resp);
       render();
     };
+    /* Google sometimes ignores responseHandler and calls its default handler */
+    window.google = window.google || {};
+    google.visualization = google.visualization || {};
+    google.visualization.Query = google.visualization.Query || {};
+    google.visualization.Query.setResponse = function(resp){ if (window[cb]) window[cb](resp); };
     s.onload = function(){ setTimeout(function(){ if (!done) { clearTimeout(timer); finish(); fail("access"); } }, 1500); };
     s.onerror = function(){ if (!done) { clearTimeout(timer); finish(); fail("net"); } };
     s.src = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(sheet.id) + "/gviz/tq?tqx=out:json;responseHandler:" + cb + "&headers=1" + (sheet.gid ? "&gid=" + encodeURIComponent(sheet.gid) : "") + "&_=" + new Date().getTime();
